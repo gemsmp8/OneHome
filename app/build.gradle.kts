@@ -13,7 +13,6 @@ dependencies {
  implementation("androidx.activity:activity-compose:1.13.0")
  implementation("org.jetbrains.compose.foundation:foundation:1.13.0")
  implementation("org.jetbrains.compose.material:material:1.13.0")
- implementation("androidx.compose.material:material-icons-core:1.7.8")
  implementation("org.jetbrains.compose.ui:ui:1.13.0")
  implementation("org.jetbrains.compose.ui:ui-tooling-preview:1.13.0")
  implementation("io.github.kyant0:backdrop:2.0.2")
