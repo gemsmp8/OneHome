@@ -115,9 +115,12 @@ class MainActivity : ComponentActivity() {
     private lateinit var widgetFlowLauncher: androidx.activity.result.ActivityResultLauncher<Intent>
     private var pendingWidgetId: Int? = null
     private var widgetFlowStage = 0
+    private val permissionRefreshVersion = mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingWidgetId = savedInstanceState?.getInt("pending_widget_id")?.takeIf { it > 0 }
+        widgetFlowStage = savedInstanceState?.getInt("widget_flow_stage") ?: 0
         widgetFlowLauncher = registerForActivityResult(
             androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
         ) { result -> handleWidgetFlowResult(result.resultCode, result.data) }
@@ -125,7 +128,18 @@ class MainActivity : ComponentActivity() {
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
         hideSystemBars()
-        setContent { HomeScreen(apps, ::launchApp, widgetHost, widgetIds, ::addWidget, ::removeWidget) }
+        setContent { HomeScreen(apps, ::launchApp, widgetHost, widgetIds, ::addWidget, ::removeWidget, permissionRefreshVersion.intValue) }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        permissionRefreshVersion.intValue += 1
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        pendingWidgetId?.let { outState.putInt("pending_widget_id", it) }
+        outState.putInt("widget_flow_stage", widgetFlowStage)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onStart() {
@@ -262,7 +276,8 @@ private fun HomeScreen(
     widgetHost: android.appwidget.AppWidgetHost,
     widgetIds: List<Int>,
     onAddWidget: () -> Unit,
-    onRemoveWidget: (Int) -> Unit
+    onRemoveWidget: (Int) -> Unit,
+    permissionRefreshVersion: Int
 ) {
     val context = LocalContext.current
     val preferences = remember { context.getSharedPreferences("homeview", android.content.Context.MODE_PRIVATE) }
@@ -307,6 +322,10 @@ private fun HomeScreen(
             preferences.edit().putBoolean("gallery_permission_prompted", true).apply()
             if (!galleryAccess) requestPhotoAccess()
         }
+    }
+
+    LaunchedEffect(permissionRefreshVersion) {
+        galleryAccess = hasGalleryAccess(context)
     }
 
     LaunchedEffect(galleryAccess, galleryEnabled) {
