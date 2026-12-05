@@ -4,7 +4,7 @@ plugins {
 }
 android {
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
- namespace = "io.onehome.launcher"; compileSdk = 36
+ namespace = "io.onehome.launcher"; compileSdk = 37
  defaultConfig { applicationId = "io.onehome.launcher"; minSdk = 26; targetSdk = 35; versionCode = 1; versionName = "0.1-alpha" }
  buildFeatures { compose = true }
 }
@@ -18,4 +18,3 @@ dependencies {
  implementation("io.github.kyant0:backdrop:2.0.2")
  debugImplementation("org.jetbrains.compose.ui:ui-tooling:1.13.0")
 }
-
