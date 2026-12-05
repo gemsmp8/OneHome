@@ -164,7 +164,7 @@ private fun HomeScreen(apps: List<LauncherApp>, onLaunch: (LauncherApp) -> Unit)
                 .height(68.dp).graphicsLayer { scaleX = dockScale; scaleY = dockScale }
                 .drawBackdrop(
                     backdrop = backdrop,
-                    shape = { Capsule() },
+                    shape = { RoundedCornerShape(34.dp) },
                     effects = { vibrancy(); blur(10.dp.toPx()); lens(18.dp.toPx(), 22.dp.toPx(), chromaticAberration = true) },
                     highlight = { Highlight.Default.copy(alpha = .7f) },
                     shadow = { Shadow(alpha = .22f) },
@@ -174,7 +174,7 @@ private fun HomeScreen(apps: List<LauncherApp>, onLaunch: (LauncherApp) -> Unit)
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            tabs.forEachIndexed { index, icon ->
+            labels.forEachIndexed { index, _ ->
                 val active = selectedTab == index
                 Column(
                     Modifier.weight(1f).height(58.dp).clip(CircleShape)
@@ -192,7 +192,7 @@ private fun HomeScreen(apps: List<LauncherApp>, onLaunch: (LauncherApp) -> Unit)
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    Image(icon, contentDescription = labels[index], colorFilter = ColorFilter.tint(Color.White), modifier = Modifier.size(22.dp))
+                    Text(if (index == 0) "⌂" else "▦", color = Color.White, fontSize = 23.sp, lineHeight = 23.sp)
                     Text(labels[index], color = Color.White.copy(if (active) .95f else .68f), fontSize = 10.sp, maxLines = 1)
                 }
             }
