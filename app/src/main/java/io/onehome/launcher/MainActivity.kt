@@ -5,6 +5,21 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.AlertDialog
+import androidx.compose.material.Checkbox
+import androidx.compose.material.Switch
+import androidx.compose.material.TextButton
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -29,6 +44,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -96,10 +112,33 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
-        @Suppress("DEPRECATION")
-        window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
-            android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        hideSystemBars()
         setContent { HomeScreen(apps, ::launchApp) }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemBars()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun hideSystemBars() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            window.setDecorFitsSystemWindows(false)
+            window.insetsController?.let { controller ->
+                controller.systemBarsBehavior =
+                    android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.hide(android.view.WindowInsets.Type.systemBars())
+            }
+        } else {
+            window.decorView.systemUiVisibility =
+                android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                    android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or
+                    android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                    android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                    android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                    android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        }
     }
 
     private fun launchApp(app: LauncherApp) {
@@ -115,14 +154,84 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun HomeScreen(apps: List<LauncherApp>, onLaunch: (LauncherApp) -> Unit) {
     val context = LocalContext.current
-    val backdrop = rememberLayerBackdrop()
+    val preferences = remember { context.getSharedPreferences("homeview", android.content.Context.MODE_PRIVATE) }
     var selectedTab by remember { mutableIntStateOf(0) }
-    val appPage = selectedTab == 1
-    val columns = if (android.content.res.Configuration.ORIENTATION_LANDSCAPE == context.resources.configuration.orientation) 7 else 4
+    var shelfExpanded by remember { mutableStateOf(false) }
+    var allAppsExpanded by remember { mutableStateOf(false) }
+    var settingsOpen by remember { mutableStateOf(false) }
+    var manageAppsOpen by remember { mutableStateOf(false) }
+    var galleryAccess by remember { mutableStateOf(hasGalleryAccess(context)) }
+    var galleryEnabled by remember { mutableStateOf(preferences.getBoolean("gallery_background_enabled", true)) }
+    var recentPhotos by remember { mutableStateOf<List<android.net.Uri>>(emptyList()) }
+    var photoIndex by remember { mutableIntStateOf(0) }
+    var photoBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var clockFace by remember { mutableIntStateOf(preferences.getInt("clock_face", 0).coerceIn(0, 3)) }
+    var pinnedPackages by remember {
+        val stored = preferences.getString("pinned_packages", null)
+        mutableStateOf(stored?.split('|')?.filter(String::isNotBlank)?.toSet() ?: apps.take(8).map { it.packageName }.toSet())
+    }
 
-    Box(Modifier.fillMaxSize().background(Color(0xFF18252C))) {
+    val photoPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        galleryAccess = hasGalleryAccess(context)
+        if (galleryAccess) {
+            galleryEnabled = true
+            preferences.edit().putBoolean("gallery_background_enabled", true).apply()
+        }
+    }
+
+    fun requestPhotoAccess() {
+        photoPermissionLauncher.launch(galleryPermissionNames())
+    }
+
+    LaunchedEffect(Unit) {
+        galleryAccess = hasGalleryAccess(context)
+        if (!preferences.getBoolean("gallery_permission_prompted", false)) {
+            preferences.edit().putBoolean("gallery_permission_prompted", true).apply()
+            if (!galleryAccess) requestPhotoAccess()
+        }
+    }
+
+    LaunchedEffect(galleryAccess, galleryEnabled) {
+        recentPhotos = if (galleryAccess && galleryEnabled) withContext(Dispatchers.IO) { queryRecentPhotos(context) } else emptyList()
+        if (photoIndex >= recentPhotos.size) photoIndex = 0
+    }
+
+    LaunchedEffect(recentPhotos, photoIndex) {
+        val uri = recentPhotos.getOrNull(photoIndex)
+        photoBitmap = withContext(Dispatchers.IO) {
+            uri?.let { loadPhotoBitmap(context, it) }
+        }
+    }
+
+    var dragDistance by remember { mutableFloatStateOf(0f) }
+    val wallpaper = remember { wallpaperBitmap().asImageBitmap() }
+    val backgroundBitmap = photoBitmap?.asImageBitmap() ?: wallpaper
+
+    Box(
+        Modifier.fillMaxSize()
+            .background(Color(0xFF18252C))
+            .pointerInput(shelfExpanded, allAppsExpanded, settingsOpen, manageAppsOpen) {
+                detectVerticalDragGestures(
+                    onDragStart = { dragDistance = 0f },
+                    onVerticalDrag = { change, amount ->
+                        dragDistance += amount
+                        change.consume()
+                    },
+                    onDragEnd = {
+                        val threshold = 56.dp.toPx()
+                        if (dragDistance < -threshold && !settingsOpen && !manageAppsOpen) {
+                            if (allAppsExpanded) allAppsExpanded = false else shelfExpanded = true
+                        } else if (dragDistance > threshold) {
+                            if (allAppsExpanded) allAppsExpanded = false else shelfExpanded = false
+                        }
+                    }
+                )
+            }
+    ) {
         Image(
-            bitmap = remember { wallpaperBitmap() }.asImageBitmap(),
+            bitmap = backgroundBitmap,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize().drawWithContent {
@@ -130,7 +239,8 @@ private fun HomeScreen(apps: List<LauncherApp>, onLaunch: (LauncherApp) -> Unit)
                 drawRect(Brush.verticalGradient(listOf(Color(0x220D1420), Color(0x080D1420), Color(0xA60A1118))))
             }
         )
-        Column(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
+
+        Column(Modifier.fillMaxSize()) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 28.dp)
                     .padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 26.dp),
@@ -138,194 +248,260 @@ private fun HomeScreen(apps: List<LauncherApp>, onLaunch: (LauncherApp) -> Unit)
                 verticalAlignment = Alignment.Top
             ) {
                 Column {
-                    Text(if (appPage) "Your apps" else "Good evening", color = Color.White.copy(.76f), fontSize = 16.sp)
-                    Text(if (appPage) "Everything in one place" else "Make yourself at home.", color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Medium)
+                    Text(if (allAppsExpanded) "Your apps" else "Good evening", color = Color.White.copy(.76f), fontSize = 16.sp)
+                    Text(
+                        if (allAppsExpanded) "Everything in one place" else "Make yourself at home.",
+                        color = Color.White,
+                        fontSize = 29.sp,
+                        fontWeight = FontWeight.Medium
+                    )
                 }
-                AndroidView(
-                    factory = { TextClock(it).apply { format12Hour = "h:mm"; format24Hour = "HH:mm"; textSize = 20f; setTextColor(android.graphics.Color.WHITE) } },
-                    modifier = Modifier.padding(top = 5.dp)
-                )
+                Column(horizontalAlignment = Alignment.End) {
+                    ClockFace(clockFace, Modifier.clickable {
+                        clockFace = (clockFace + 1) % 4
+                        preferences.edit().putInt("clock_face", clockFace).apply()
+                    })
+                    Text("⚙", color = Color.White, fontSize = 22.sp,
+                        modifier = Modifier.clickable { settingsOpen = true }.padding(top = 8.dp))
+                }
             }
+
             Spacer(Modifier.height(24.dp))
-            AnimatedContent(
-                targetState = appPage,
-                label = "home-library-transition",
-                transitionSpec = {
-                    fadeIn(animationSpec = tween(durationMillis = 150, delayMillis = 100)) togetherWith
-                        fadeOut(animationSpec = tween(durationMillis = 100))
-                },
-                modifier = Modifier.weight(1f).fillMaxWidth()
-            ) { library ->
-                if (library) {
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(columns),
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(apps, key = { it.packageName + it.className }) { app -> AppIcon(app, onClick = { onLaunch(app) }) }
+
+            if (allAppsExpanded) {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(if (android.content.res.Configuration.ORIENTATION_LANDSCAPE == context.resources.configuration.orientation) 7 else 4),
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(apps, key = { it.packageName + it.className }) { app ->
+                        AppIcon(app, onClick = { allAppsExpanded = false; onLaunch(app) })
                     }
-                } else {
-                    Column(Modifier.fillMaxSize().padding(horizontal = 28.dp), verticalArrangement = Arrangement.Center) {
-                        Text("A place for your day", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Medium)
-                        Text("Your favorite apps are one tap away.", color = Color.White.copy(.82f), fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 24.dp)) {
-                            apps.take(4).forEach { AppIcon(it, onClick = { onLaunch(it) }, compact = true) }
+                }
+            } else {
+                Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 28.dp), verticalArrangement = Arrangement.Center) {
+                    Text("A place for your day", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Medium)
+                    Text("Your favorite apps are one tap away.", color = Color.White.copy(.82f), fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 24.dp)) {
+                        apps.filter { it.packageName in pinnedPackages }.take(4).forEach {
+                            AppIcon(it, onClick = { onLaunch(it) }, compact = true)
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(108.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()))
         }
-        LiquidDock(
-            backdrop = backdrop,
-            selectedTab = selectedTab,
-            onSelect = { selectedTab = it },
-            modifier = Modifier.align(Alignment.BottomCenter)
-                .padding(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 12.dp)
+
+        Text(
+            if (shelfExpanded) "Swipe down to close" else "Swipe up for apps",
+            color = Color.White.copy(.82f),
+            fontSize = 13.sp,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp)
+                .clickable { shelfExpanded = !shelfExpanded }
         )
+
+        AnimatedVisibility(
+            visible = shelfExpanded && !allAppsExpanded,
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+            enter = slideInVertically(animationSpec = tween(320)) { it } + fadeIn(tween(220)),
+            exit = slideOutVertically(animationSpec = tween(260)) { it } + fadeOut(tween(180))
+        ) {
+            Column(
+                Modifier.fillMaxWidth().background(Color(0xE8202A30), RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                    .padding(horizontal = 22.dp, vertical = 18.dp)
+            ) {
+                Text("Your apps", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Medium)
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(4),
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp).padding(top = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(apps.filter { it.packageName in pinnedPackages }.take(8), key = { it.packageName + it.className }) { app ->
+                        AppIcon(app, onClick = { shelfExpanded = false; onLaunch(app) })
+                    }
+                }
+                Text(
+                    "All apps  →",
+                    color = Color.White,
+                    fontSize = 15.sp,
+                    modifier = Modifier.align(Alignment.End).clickable {
+                        shelfExpanded = false
+                        allAppsExpanded = true
+                    }.padding(top = 10.dp, bottom = 4.dp)
+                )
+            }
+        }
+
+        if (settingsOpen) {
+            AlertDialog(
+                onDismissRequest = { settingsOpen = false },
+                title = { Text("HomeView settings") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Gallery photo background", modifier = Modifier.weight(1f))
+                            Switch(
+                                checked = galleryEnabled,
+                                onCheckedChange = { enabled ->
+                                    if (enabled && !hasGalleryAccess(context)) requestPhotoAccess()
+                                    else {
+                                        galleryEnabled = enabled
+                                        preferences.edit().putBoolean("gallery_background_enabled", enabled).apply()
+                                    }
+                                }
+                            )
+                        }
+                        Text(
+                            if (galleryAccess) "Change background photo" else "Grant gallery access",
+                            modifier = Modifier.clickable {
+                                if (!galleryAccess) requestPhotoAccess()
+                                else if (recentPhotos.isNotEmpty()) {
+                                    photoIndex = (photoIndex + 1) % recentPhotos.size
+                                }
+                            }.padding(vertical = 6.dp)
+                        )
+                        Text(
+                            "Clock face: ${clockFaceNames[clockFace]}  ·  Tap to change",
+                            modifier = Modifier.clickable {
+                                clockFace = (clockFace + 1) % clockFaceNames.size
+                                preferences.edit().putInt("clock_face", clockFace).apply()
+                            }.padding(vertical = 6.dp)
+                        )
+                        Text(
+                            "Choose apps for swipe shelf",
+                            modifier = Modifier.clickable { manageAppsOpen = true }.padding(vertical = 6.dp)
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { settingsOpen = false }) { Text("Done") }
+                }
+            )
+        }
+
+        if (manageAppsOpen) {
+            AlertDialog(
+                onDismissRequest = { manageAppsOpen = false },
+                title = { Text("Swipe shelf apps") },
+                text = {
+                    LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                        items(apps, key = { it.packageName + it.className }) { app ->
+                            Row(
+                                Modifier.fillMaxWidth().clickable {
+                                    val updated = pinnedPackages.toMutableSet()
+                                    if (app.packageName in updated) updated.remove(app.packageName) else updated.add(app.packageName)
+                                    pinnedPackages = updated
+                                    preferences.edit().putString("pinned_packages", updated.joinToString("|")).apply()
+                                }.padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(checked = app.packageName in pinnedPackages, onCheckedChange = null)
+                                Text(app.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { manageAppsOpen = false }) { Text("Done") } }
+            )
+        }
     }
 }
+
+private val clockFaceNames = listOf("Digital", "Stacked", "Analog", "Orbit")
 
 @Composable
-private fun LiquidDock(backdrop: com.kyant.backdrop.Backdrop, selectedTab: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
-    val scope = rememberCoroutineScope()
-    val position = remember { Animatable(selectedTab.toFloat()) }
-    var pressed by remember { mutableStateOf(false) }
-    var highlightOffset by remember { mutableStateOf(Offset.Zero) }
-    val pressProgress by animateFloatAsState(
-        targetValue = if (pressed) 1f else 0f,
-        animationSpec = spring(dampingRatio = .48f, stiffness = 520f),
-        label = "liquid-lens-pressure"
-    )
-
-    LaunchedEffect(selectedTab) {
-        if (!pressed && abs(position.value - selectedTab) > .001f) {
-            position.animateTo(selectedTab.toFloat(), spring(dampingRatio = .62f, stiffness = 390f))
+private fun ClockFace(face: Int, modifier: Modifier = Modifier) {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(1_000)
         }
     }
+    val calendar = remember(now) { java.util.Calendar.getInstance().apply { timeInMillis = now } }
+    val hours24 = calendar.get(java.util.Calendar.HOUR_OF_DAY)
+    val hours = calendar.get(java.util.Calendar.HOUR).let { if (it == 0) 12 else it }
+    val minutes = calendar.get(java.util.Calendar.MINUTE)
+    val time = "%02d:%02d".format(hours24, minutes)
 
-    BoxWithConstraints(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp).height(76.dp)
-            .drawBackdrop(
-                backdrop = backdrop,
-                shape = { RoundedCornerShape(38.dp) },
-                effects = {
-                    vibrancy()
-                    blur(7.dp.toPx())
-                    lens(24.dp.toPx(), 34.dp.toPx(), depthEffect = true, chromaticAberration = true)
-                },
-                highlight = { Highlight.Default.copy(alpha = .8f) },
-                shadow = { Shadow(alpha = .3f) },
-                innerShadow = { InnerShadow(radius = 7.dp, alpha = .3f) },
-                onDrawSurface = { drawRect(Color(0x24FFFFFF)) }
-            )
-            .pointerInput(Unit) {
-                val tabWidthPx = size.width / 2f
-                detectDragGestures(
-                    onDragStart = { point ->
-                        pressed = true
-                        highlightOffset = point
-                    },
-                    onDragEnd = {
-                        pressed = false
-                        val target = position.value.roundToInt().coerceIn(0, 1)
-                        scope.launch {
-                            position.animateTo(target.toFloat(), spring(dampingRatio = .46f, stiffness = 360f))
-                            onSelect(target)
-                        }
-                    },
-                    onDragCancel = {
-                        pressed = false
-                        scope.launch { position.animateTo(selectedTab.toFloat(), spring(dampingRatio = .55f, stiffness = 380f)) }
-                    },
-                    onDrag = { change, dragAmount ->
-                        change.consume()
-                        highlightOffset = change.position
-                        scope.launch {
-                            position.snapTo((position.value + dragAmount.x / tabWidthPx).coerceIn(0f, 1f))
-                        }
-                    }
+    when (face) {
+        0 -> Text(time, color = Color.White, fontSize = 22.sp, modifier = modifier)
+        1 -> Column(modifier, horizontalAlignment = Alignment.End) {
+            Text("%02d".format(hours24), color = Color.White, fontSize = 42.sp, lineHeight = 42.sp, fontWeight = FontWeight.Light)
+            Text("%02d".format(minutes), color = Color.White.copy(.78f), fontSize = 27.sp, lineHeight = 28.sp)
+        }
+        else -> Canvas(modifier.size(92.dp)) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val radius = size.minDimension * .43f
+            val hour = hours % 12 + minutes / 60f
+            val minute = minutes + calendar.get(java.util.Calendar.SECOND) / 60f
+            val hourAngle = Math.toRadians(hour * 30.0 - 90.0)
+            val minuteAngle = Math.toRadians(minute * 6.0 - 90.0)
+            drawCircle(Color.White.copy(if (face == 2) .14f else .08f), radius = radius, center = center)
+            repeat(12) { index ->
+                val angle = Math.toRadians(index * 30.0 - 90.0)
+                val inner = radius * .82f
+                val outer = radius * .96f
+                drawLine(
+                    Color.White.copy(if (face == 2) .9f else .6f),
+                    Offset(center.x + kotlin.math.cos(angle).toFloat() * inner, center.y + kotlin.math.sin(angle).toFloat() * inner),
+                    Offset(center.x + kotlin.math.cos(angle).toFloat() * outer, center.y + kotlin.math.sin(angle).toFloat() * outer),
+                    strokeWidth = if (index % 3 == 0) 2.dp.toPx() else 1.dp.toPx()
                 )
             }
-            .drawWithContent {
-                drawContent()
-                if (pressed) {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(Color.White.copy(alpha = .22f * pressProgress), Color.Transparent),
-                            center = highlightOffset,
-                            radius = size.minDimension * 1.15f
-                        ),
-                        radius = size.minDimension * 1.15f,
-                        center = highlightOffset
-                    )
-                }
-            },
-        contentAlignment = Alignment.CenterStart
-    ) {
-        val tabWidth = maxWidth / 2
-
-        Box(
-            Modifier.offset { IntOffset((tabWidth.toPx() * position.value).roundToInt(), 0) }
-                .width(tabWidth).height(68.dp).padding(horizontal = 4.dp)
-                .graphicsLayer {
-                    val velocity = position.velocity.coerceIn(-1.5f, 1.5f)
-                    val pressScale = 1f + .08f * pressProgress
-                    scaleX = pressScale * (1f + abs(velocity) * .035f)
-                    scaleY = pressScale * (1f - abs(velocity) * .018f)
-                }
-                .drawBackdrop(
-                    backdrop = backdrop,
-                    shape = { RoundedCornerShape(34.dp) },
-                    effects = {
-                        lens(
-                            (10.dp.toPx() + 14.dp.toPx() * pressProgress),
-                            (14.dp.toPx() + 18.dp.toPx() * pressProgress),
-                            depthEffect = true,
-                            chromaticAberration = true
-                        )
-                    },
-                    highlight = { Highlight.Default.copy(alpha = .78f + .2f * pressProgress) },
-                    shadow = { Shadow(alpha = .3f) },
-                    innerShadow = { InnerShadow(radius = 6.dp, alpha = .3f) },
-                    onDrawSurface = {
-                        drawRect(Color.White.copy(alpha = .10f + .12f * pressProgress))
-                    }
-                )
-                .drawWithContent {
-                    drawContent()
-                    drawRect(
-                        Brush.linearGradient(
-                            colors = listOf(Color.Transparent, Color.White.copy(alpha = .5f), Color.Transparent),
-                            start = Offset(size.width * .28f, 0f),
-                            end = Offset(size.width * .78f, size.height)
-                        ),
-                        alpha = .45f + .45f * pressProgress
-                    )
-                }
-        )
-
-        Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            listOf("⌂" to "Home", "▦" to "Library").forEachIndexed { index, (glyph, label) ->
-                Column(
-                    Modifier.weight(1f).height(68.dp).clickable {
-                        scope.launch {
-                            position.animateTo(index.toFloat(), spring(dampingRatio = .5f, stiffness = 380f))
-                            onSelect(index)
-                        }
-                    },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Text(glyph, color = Color.White, fontSize = 24.sp, lineHeight = 24.sp)
-                    Text(label, color = Color.White.copy(if (selectedTab == index) .98f else .7f), fontSize = 10.sp, maxLines = 1)
-                }
-            }
+            drawLine(Color.White, center, Offset(center.x + kotlin.math.cos(hourAngle).toFloat() * radius * .48f, center.y + kotlin.math.sin(hourAngle).toFloat() * radius * .48f), strokeWidth = 3.dp.toPx())
+            drawLine(Color.White.copy(.84f), center, Offset(center.x + kotlin.math.cos(minuteAngle).toFloat() * radius * .72f, center.y + kotlin.math.sin(minuteAngle).toFloat() * radius * .72f), strokeWidth = 1.8.dp.toPx())
+            drawCircle(Color(0xFFFFA52E), radius = 3.dp.toPx(), center = center)
         }
     }
 }
+
+private fun galleryPermissionNames(): Array<String> = when {
+    android.os.Build.VERSION.SDK_INT >= 34 -> arrayOf(
+        android.Manifest.permission.READ_MEDIA_IMAGES,
+        android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+    )
+    android.os.Build.VERSION.SDK_INT >= 33 -> arrayOf(android.Manifest.permission.READ_MEDIA_IMAGES)
+    else -> arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+}
+
+private fun hasGalleryAccess(context: android.content.Context): Boolean {
+    val permissions = if (android.os.Build.VERSION.SDK_INT >= 34) {
+        listOf(android.Manifest.permission.READ_MEDIA_IMAGES, android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+    } else if (android.os.Build.VERSION.SDK_INT >= 33) {
+        listOf(android.Manifest.permission.READ_MEDIA_IMAGES)
+    } else {
+        listOf(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+    }
+    return permissions.any { context.checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED }
+}
+
+private fun queryRecentPhotos(context: android.content.Context): List<android.net.Uri> {
+    if (!hasGalleryAccess(context)) return emptyList()
+    val collection = android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+    val idColumn = android.provider.MediaStore.Images.Media._ID
+    val dateColumn = android.provider.MediaStore.Images.Media.DATE_ADDED
+    val result = mutableListOf<android.net.Uri>()
+    context.contentResolver.query(collection, arrayOf(idColumn), null, null, "$dateColumn DESC")?.use { cursor ->
+        val idIndex = cursor.getColumnIndexOrThrow(idColumn)
+        while (cursor.moveToNext() && result.size < 80) {
+            result += android.content.ContentUris.withAppendedId(collection, cursor.getLong(idIndex))
+        }
+    }
+    return result
+}
+
+private fun loadPhotoBitmap(context: android.content.Context, uri: android.net.Uri): android.graphics.Bitmap? = try {
+    context.contentResolver.openInputStream(uri)?.use { stream ->
+        val options = android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 }
+        android.graphics.BitmapFactory.decodeStream(stream, null, options)
+    }
+} catch (_: Exception) {
+    null
+}
+
 @Composable
 private fun AppIcon(app: LauncherApp, onClick: () -> Unit, compact: Boolean = false) {
     Column(
