@@ -282,6 +282,11 @@ private fun HomeScreen(
         mutableStateOf(stored?.split('|')?.filter(String::isNotBlank)?.toSet() ?: apps.take(8).map { it.packageName }.toSet())
     }
 
+    fun cycleClockFace() {
+        clockFace = (clockFace + 1) % clockFaceNames.size
+        preferences.edit().putInt("clock_face", clockFace).apply()
+    }
+
     val photoPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
     ) {
@@ -367,14 +372,12 @@ private fun HomeScreen(
                         fontWeight = FontWeight.Medium
                     )
                 }
-                Column(horizontalAlignment = Alignment.End) {
-                    ClockFace(clockFace, Modifier.clickable {
-                        clockFace = (clockFace + 1) % clockFaceNames.size
-                        preferences.edit().putInt("clock_face", clockFace).apply()
-                    })
-                    Text("⚙", color = Color.White, fontSize = 22.sp,
-                        modifier = Modifier.clickable { settingsOpen = true }.padding(top = 8.dp))
-                }
+                Text(
+                    "⚙",
+                    color = Color.White,
+                    fontSize = 22.sp,
+                    modifier = Modifier.clickable { settingsOpen = true }.padding(top = 5.dp)
+                )
             }
 
             Spacer(Modifier.height(24.dp))
@@ -401,7 +404,14 @@ private fun HomeScreen(
                         Column {
                             Text("A place for your day", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Medium)
                             Text("Your favorite apps are one tap away.", color = Color.White.copy(.82f), fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 24.dp)) {
+                            ClockFace(
+                                clockFace,
+                                Modifier.align(Alignment.CenterHorizontally)
+                                    .clickable(onClick = ::cycleClockFace)
+                                    .padding(vertical = 18.dp),
+                                large = true
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 12.dp)) {
                                 apps.filter { it.packageName in pinnedPackages }.take(4).forEach {
                                     AppIcon(it, onClick = { onLaunch(it) }, compact = true)
                                 }
@@ -549,7 +559,7 @@ private fun HomeScreen(
 private val clockFaceNames = listOf("Digital", "Stacked", "Classic analog", "Amber analog", "Date", "Wide digits")
 
 @Composable
-private fun ClockFace(face: Int, modifier: Modifier = Modifier) {
+private fun ClockFace(face: Int, modifier: Modifier = Modifier, large: Boolean = false) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -572,23 +582,23 @@ private fun ClockFace(face: Int, modifier: Modifier = Modifier) {
         label = "clock-face-transition"
     ) { style ->
         when (style) {
-            0 -> Text(time, color = Color.White, fontSize = 22.sp)
+            0 -> Text(time, color = Color.White, fontSize = if (large) 76.sp else 22.sp, fontWeight = FontWeight.Light)
             1 -> Column(horizontalAlignment = Alignment.End) {
-                Text(hourText, color = Color.White, fontSize = 42.sp, lineHeight = 42.sp, fontWeight = FontWeight.Light)
-                Text(minuteText, color = Color.White.copy(.78f), fontSize = 27.sp, lineHeight = 28.sp)
+                Text(hourText, color = Color.White, fontSize = if (large) 92.sp else 42.sp, lineHeight = if (large) 92.sp else 42.sp, fontWeight = FontWeight.Light)
+                Text(minuteText, color = Color.White.copy(.78f), fontSize = if (large) 64.sp else 27.sp, lineHeight = if (large) 66.sp else 28.sp)
             }
             4 -> Column(horizontalAlignment = Alignment.End) {
                 Text(
                     calendar.getDisplayName(java.util.Calendar.DAY_OF_WEEK, java.util.Calendar.SHORT, java.util.Locale.getDefault())?.uppercase().orEmpty(),
                     color = Color.White.copy(.72f),
-                    fontSize = 12.sp
+                    fontSize = if (large) 18.sp else 12.sp
                 )
-                Text(time, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Light)
+                Text(time, color = Color.White, fontSize = if (large) 52.sp else 26.sp, fontWeight = FontWeight.Light)
                 Text(
                     calendar.get(java.util.Calendar.DAY_OF_MONTH).toString(),
                     color = Color.White,
-                    fontSize = 38.sp,
-                    lineHeight = 40.sp,
+                    fontSize = if (large) 80.sp else 38.sp,
+                    lineHeight = if (large) 84.sp else 40.sp,
                     fontWeight = FontWeight.Light
                 )
             }
@@ -597,7 +607,7 @@ private fun ClockFace(face: Int, modifier: Modifier = Modifier) {
                 Text(":", color = Color.White.copy(.75f), fontSize = 30.sp)
                 Text(minuteText, color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Light)
             }
-            else -> Canvas(Modifier.size(92.dp)) {
+            else -> Canvas(Modifier.size(if (large) 240.dp else 92.dp)) {
                 val center = Offset(size.width / 2f, size.height / 2f)
                 val radius = size.minDimension * .43f
                 val hour = hours % 12 + minutes / 60f
