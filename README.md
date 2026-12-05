@@ -6,7 +6,7 @@ OneHome is a native Android home launcher for tablets, developed for the Galaxy 
 
 GitHub Actions builds the debug APK on pushes and manual workflow runs. Download the `OneHome-debug` artifact from the [Actions page](https://github.com/gemsmp8/OneHome/actions), extract the APK and install it. Then choose OneHome in Android's default Home app settings.
 
-The project targets Android API 37 and uses Java 17 in CI. It has no Gradle wrapper; CI installs Gradle 9.9.3 through `gradle/actions/setup-gradle`.
+The project targets Android API 36 and uses Java 17 in CI. It has no Gradle wrapper; CI installs Gradle 9.9.3 through `gradle/actions/setup-gradle`.
 
 ## Liquid Glass attribution
 
