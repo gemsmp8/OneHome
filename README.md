@@ -1,2 +1,21 @@
 # OneHome
-Native Kotlin Android launcher for Galaxy Tab A9. Initial alpha includes clock, adaptive app grid and default HOME registration. Glass styling uses gradients, not real refraction. Home Assistant and media integration are planned. Build via Actions; download OneHome-debug artifact and install APK. Select OneHome in Android default home app settings. Device testing pending.
+
+OneHome is a native Android home launcher for tablets, developed for the Galaxy Tab A9. The home screen uses Jetpack Compose and [Backdrop](https://github.com/Kyant0/AndroidLiquidGlass) for GPU rendered blur and lens refraction over a detailed, locally generated wallpaper. The app library queries installed launcher activities and opens the selected app.
+
+## Build
+
+GitHub Actions builds the debug APK on pushes and manual workflow runs. Download the `OneHome-debug` artifact from the [Actions page](https://github.com/gemsmp8/OneHome/actions), extract the APK and install it. Then choose OneHome in Android's default Home app settings.
+
+The project targets Android API 37 and uses Java 17 in CI. It has no Gradle wrapper; CI installs Gradle 9.9.3 through `gradle/actions/setup-gradle`.
+
+## Liquid Glass attribution
+
+OneHome uses [`io.github.kyant0:backdrop:2.0.2`](https://github.com/Kyant0/AndroidLiquidGlass), licensed under Apache License 2.0. Copyright 2025 Kyant. The library supplies Compose backdrop capture, blur, vibrancy, lens refraction and highlight effects. See the upstream [license](https://github.com/Kyant0/AndroidLiquidGlass/blob/kmp/LICENSE).
+
+## Current scope
+
+- Landscape and portrait app grid with individual launcher icons.
+- Clock and a home page with quick access to the first four apps.
+- Glass dock with working Home and Library selection.
+- No device testing has been recorded yet.
+
