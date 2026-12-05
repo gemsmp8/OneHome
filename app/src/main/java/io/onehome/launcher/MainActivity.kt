@@ -53,8 +53,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -69,6 +72,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import android.widget.TextClock
 import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
@@ -193,12 +197,20 @@ private fun LiquidDock(backdrop: com.kyant.backdrop.Backdrop, selectedTab: Int, 
     val scope = rememberCoroutineScope()
     val position = remember { Animatable(selectedTab.toFloat()) }
     var pressed by remember { mutableStateOf(false) }
-    val pressScale by animateFloatAsState(if (pressed) 1.08f else 1f, animationSpec = spring(dampingRatio = .48f, stiffness = 520f), label = "glass-press")
+    var highlightOffset by remember { mutableStateOf(Offset.Zero) }
+    val pressProgress by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
+        animationSpec = spring(dampingRatio = .48f, stiffness = 520f),
+        label = "liquid-lens-pressure"
+    )
+    val tabsBackdrop = rememberLayerBackdrop()
+
     LaunchedEffect(selectedTab) {
-        if (abs(position.value - selectedTab) > .001f) {
+        if (!pressed && abs(position.value - selectedTab) > .001f) {
             position.animateTo(selectedTab.toFloat(), spring(dampingRatio = .62f, stiffness = 390f))
         }
     }
+
     BoxWithConstraints(
         modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp).height(76.dp)
             .drawBackdrop(
@@ -217,7 +229,10 @@ private fun LiquidDock(backdrop: com.kyant.backdrop.Backdrop, selectedTab: Int, 
             .pointerInput(Unit) {
                 val tabWidthPx = size.width / 2f
                 detectDragGestures(
-                    onDragStart = { pressed = true },
+                    onDragStart = { point ->
+                        pressed = true
+                        highlightOffset = point
+                    },
                     onDragEnd = {
                         pressed = false
                         val target = position.value.roundToInt().coerceIn(0, 1)
@@ -232,44 +247,100 @@ private fun LiquidDock(backdrop: com.kyant.backdrop.Backdrop, selectedTab: Int, 
                     },
                     onDrag = { change, dragAmount ->
                         change.consume()
+                        highlightOffset = change.position
                         scope.launch {
                             position.snapTo((position.value + dragAmount.x / tabWidthPx).coerceIn(0f, 1f))
                         }
                     }
                 )
+            }
+            .drawWithContent {
+                drawContent()
+                if (pressed) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color.White.copy(alpha = .22f * pressProgress), Color.Transparent),
+                            center = highlightOffset,
+                            radius = size.minDimension * 1.15f
+                        ),
+                        radius = size.minDimension * 1.15f,
+                        center = highlightOffset
+                    )
+                }
             },
         contentAlignment = Alignment.CenterStart
     ) {
         val tabWidth = maxWidth / 2
+
+        // This captured tab layer lets the moving lens refract the dock controls and wallpaper together.
+        Row(
+            Modifier.fillMaxSize().alpha(0f).layerBackdrop(tabsBackdrop)
+                .graphicsLayer { colorFilter = ColorFilter.tint(Color.White) }
+                .drawBackdrop(
+                    backdrop = backdrop,
+                    shape = { RoundedCornerShape(34.dp) },
+                    effects = {
+                        vibrancy()
+                        blur(8.dp.toPx())
+                        lens(24.dp.toPx() * pressProgress, 24.dp.toPx() * pressProgress)
+                    },
+                    highlight = { Highlight.Default.copy(alpha = pressProgress) },
+                    onDrawSurface = { drawRect(Color(0x24FFFFFF)) }
+                ),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            listOf("⌂" to "Home", "▦" to "Library").forEach { (glyph, label) ->
+                Column(
+                    Modifier.weight(1f).height(68.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(glyph, color = Color.White, fontSize = 24.sp, lineHeight = 24.sp)
+                    Text(label, color = Color.White, fontSize = 10.sp, maxLines = 1)
+                }
+            }
+        }
+
         Box(
             Modifier.offset { IntOffset((tabWidth.toPx() * position.value).roundToInt(), 0) }
                 .width(tabWidth).height(68.dp).padding(horizontal = 4.dp)
                 .graphicsLayer {
                     val velocity = position.velocity.coerceIn(-1.5f, 1.5f)
+                    val pressScale = 1f + .08f * pressProgress
                     scaleX = pressScale * (1f + abs(velocity) * .035f)
                     scaleY = pressScale * (1f - abs(velocity) * .018f)
                 }
                 .drawBackdrop(
-                    backdrop = backdrop,
+                    backdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop),
                     shape = { RoundedCornerShape(34.dp) },
-                    effects = { lens(16.dp.toPx(), 27.dp.toPx(), depthEffect = true, chromaticAberration = true) },
-                    highlight = { Highlight.Default.copy(alpha = if (pressed) .98f else .78f) },
+                    effects = {
+                        lens(
+                            (10.dp.toPx() + 14.dp.toPx() * pressProgress),
+                            (14.dp.toPx() + 18.dp.toPx() * pressProgress),
+                            depthEffect = true,
+                            chromaticAberration = true
+                        )
+                    },
+                    highlight = { Highlight.Default.copy(alpha = .78f + .2f * pressProgress) },
                     shadow = { Shadow(alpha = .3f) },
                     innerShadow = { InnerShadow(radius = 6.dp, alpha = .3f) },
-                    onDrawSurface = { drawRect(Color(0x34FFFFFF)) }
+                    onDrawSurface = {
+                        drawRect(Color.White.copy(alpha = .10f + .12f * pressProgress))
+                    }
                 )
                 .drawWithContent {
                     drawContent()
                     drawRect(
                         Brush.linearGradient(
-                            colors = listOf(Color.Transparent, Color.White.copy(alpha = if (pressed) .48f else .26f), Color.Transparent),
-                            start = androidx.compose.ui.geometry.Offset(size.width * .32f, 0f),
-                            end = androidx.compose.ui.geometry.Offset(size.width * .76f, size.height)
+                            colors = listOf(Color.Transparent, Color.White.copy(alpha = .5f), Color.Transparent),
+                            start = Offset(size.width * .28f, 0f),
+                            end = Offset(size.width * .78f, size.height)
                         ),
-                        alpha = if (pressed) 1f else .72f
+                        alpha = .45f + .45f * pressProgress
                     )
                 }
         )
+
         Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             listOf("⌂" to "Home", "▦" to "Library").forEachIndexed { index, (glyph, label) ->
                 Column(
@@ -289,7 +360,6 @@ private fun LiquidDock(backdrop: com.kyant.backdrop.Backdrop, selectedTab: Int, 
         }
     }
 }
-
 @Composable
 private fun AppIcon(app: LauncherApp, onClick: () -> Unit, compact: Boolean = false) {
     Column(
