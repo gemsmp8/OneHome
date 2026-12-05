@@ -256,7 +256,14 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun HomeScreen(\n    apps: List<LauncherApp>,\n    onLaunch: (LauncherApp) -> Unit,\n    widgetHost: android.appwidget.AppWidgetHost,\n    widgetIds: List<Int>,\n    onAddWidget: () -> Unit,\n    onRemoveWidget: (Int) -> Unit\n) {
+private fun HomeScreen(
+    apps: List<LauncherApp>,
+    onLaunch: (LauncherApp) -> Unit,
+    widgetHost: android.appwidget.AppWidgetHost,
+    widgetIds: List<Int>,
+    onAddWidget: () -> Unit,
+    onRemoveWidget: (Int) -> Unit
+) {
     val context = LocalContext.current
     val preferences = remember { context.getSharedPreferences("homeview", android.content.Context.MODE_PRIVATE) }
     var selectedTab by remember { mutableIntStateOf(0) }
