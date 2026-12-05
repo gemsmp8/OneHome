@@ -214,7 +214,7 @@ private fun LiquidDock(backdrop: com.kyant.backdrop.Backdrop, selectedTab: Int, 
                 innerShadow = { InnerShadow(radius = 7.dp, alpha = .3f) },
                 onDrawSurface = { drawRect(Color(0x24FFFFFF)) }
             )
-            .pointerInput(maxWidth) {
+            .pointerInput(Unit) {
                 val tabWidthPx = size.width / 2f
                 detectDragGestures(
                     onDragStart = { pressed = true },
