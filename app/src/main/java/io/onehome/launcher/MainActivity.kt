@@ -52,10 +52,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -71,7 +69,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import android.widget.TextClock
 import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
@@ -202,7 +199,6 @@ private fun LiquidDock(backdrop: com.kyant.backdrop.Backdrop, selectedTab: Int, 
         animationSpec = spring(dampingRatio = .48f, stiffness = 520f),
         label = "liquid-lens-pressure"
     )
-    val tabsBackdrop = rememberLayerBackdrop()
 
     LaunchedEffect(selectedTab) {
         if (!pressed && abs(position.value - selectedTab) > .001f) {
@@ -271,35 +267,6 @@ private fun LiquidDock(backdrop: com.kyant.backdrop.Backdrop, selectedTab: Int, 
     ) {
         val tabWidth = maxWidth / 2
 
-        // This captured tab layer lets the moving lens refract the dock controls and wallpaper together.
-        Row(
-            Modifier.fillMaxSize().alpha(0f).layerBackdrop(tabsBackdrop)
-                .graphicsLayer { colorFilter = ColorFilter.tint(Color.White) }
-                .drawBackdrop(
-                    backdrop = backdrop,
-                    shape = { RoundedCornerShape(34.dp) },
-                    effects = {
-                        vibrancy()
-                        blur(8.dp.toPx())
-                        lens(24.dp.toPx() * pressProgress, 24.dp.toPx() * pressProgress)
-                    },
-                    highlight = { Highlight.Default.copy(alpha = pressProgress) },
-                    onDrawSurface = { drawRect(Color(0x24FFFFFF)) }
-                ),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            listOf("⌂" to "Home", "▦" to "Library").forEach { (glyph, label) ->
-                Column(
-                    Modifier.weight(1f).height(68.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Text(glyph, color = Color.White, fontSize = 24.sp, lineHeight = 24.sp)
-                    Text(label, color = Color.White, fontSize = 10.sp, maxLines = 1)
-                }
-            }
-        }
-
         Box(
             Modifier.offset { IntOffset((tabWidth.toPx() * position.value).roundToInt(), 0) }
                 .width(tabWidth).height(68.dp).padding(horizontal = 4.dp)
@@ -310,7 +277,7 @@ private fun LiquidDock(backdrop: com.kyant.backdrop.Backdrop, selectedTab: Int, 
                     scaleY = pressScale * (1f - abs(velocity) * .018f)
                 }
                 .drawBackdrop(
-                    backdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop),
+                    backdrop = backdrop,
                     shape = { RoundedCornerShape(34.dp) },
                     effects = {
                         lens(
