@@ -17,6 +17,7 @@ import androidx.compose.material.Switch
 import androidx.compose.material.TextButton
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -108,13 +109,33 @@ class MainActivity : ComponentActivity() {
             .map { LauncherApp(it.loadLabel(packageManager).toString(), it.activityInfo.packageName, it.activityInfo.name, it.loadIcon(packageManager)) }
             .sortedBy { it.title.lowercase() }
     }
+    private val widgetHost by lazy { android.appwidget.AppWidgetHost(this, 0x4F4E45) }
+    private val widgetManager by lazy { android.appwidget.AppWidgetManager.getInstance(this) }
+    private val widgetIds = mutableStateListOf<Int>()
+    private lateinit var widgetFlowLauncher: androidx.activity.result.ActivityResultLauncher<Intent>
+    private var pendingWidgetId: Int? = null
+    private var widgetFlowStage = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        widgetFlowLauncher = registerForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+        ) { result -> handleWidgetFlowResult(result.resultCode, result.data) }
+        widgetIds.addAll(widgetHost.appWidgetIds.toList())
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
         hideSystemBars()
-        setContent { HomeScreen(apps, ::launchApp) }
+        setContent { HomeScreen(apps, ::launchApp, widgetHost, widgetIds, ::addWidget, ::removeWidget) }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        widgetHost.startListening()
+    }
+
+    override fun onStop() {
+        widgetHost.stopListening()
+        super.onStop()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -142,6 +163,88 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun addWidget() {
+        val id = widgetHost.allocateAppWidgetId()
+        pendingWidgetId = id
+        widgetFlowStage = 0
+        try {
+            widgetFlowLauncher.launch(
+                Intent(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_PICK)
+                    .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+            )
+        } catch (_: android.content.ActivityNotFoundException) {
+            widgetHost.deleteAppWidgetId(id)
+            pendingWidgetId = null
+            Toast.makeText(this, "No widget picker is available on this device", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun handleWidgetFlowResult(resultCode: Int, data: Intent?) {
+        val id = pendingWidgetId ?: return
+        val returnedId = data?.getIntExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, id) ?: id
+        if (resultCode != RESULT_OK) {
+            widgetHost.deleteAppWidgetId(id)
+            pendingWidgetId = null
+            return
+        }
+
+        when (widgetFlowStage) {
+            0 -> {
+                pendingWidgetId = returnedId
+                val info = widgetManager.getAppWidgetInfo(returnedId)
+                if (info == null) {
+                    cancelPendingWidget()
+                    return
+                }
+                if (widgetManager.bindAppWidgetIdIfAllowed(returnedId, info.provider)) {
+                    configureOrFinishWidget(returnedId, info)
+                } else {
+                    widgetFlowStage = 1
+                    widgetFlowLauncher.launch(
+                        Intent(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_BIND)
+                            .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, returnedId)
+                            .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, info.provider)
+                    )
+                }
+            }
+            1 -> {
+                val info = widgetManager.getAppWidgetInfo(returnedId)
+                if (info == null) cancelPendingWidget() else configureOrFinishWidget(returnedId, info)
+            }
+            else -> finishPendingWidget(returnedId)
+        }
+    }
+
+    private fun configureOrFinishWidget(id: Int, info: android.appwidget.AppWidgetProviderInfo) {
+        val configure = info.configure
+        if (configure == null) {
+            finishPendingWidget(id)
+        } else {
+            widgetFlowStage = 2
+            widgetFlowLauncher.launch(
+                Intent(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
+                    .setComponent(configure)
+                    .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+            )
+        }
+    }
+
+    private fun finishPendingWidget(id: Int) {
+        pendingWidgetId = null
+        widgetIds.clear()
+        widgetIds.addAll(widgetHost.appWidgetIds.toList())
+    }
+
+    private fun cancelPendingWidget() {
+        pendingWidgetId?.let(widgetHost::deleteAppWidgetId)
+        pendingWidgetId = null
+    }
+
+    private fun removeWidget(id: Int) {
+        widgetHost.deleteAppWidgetId(id)
+        widgetIds.remove(id)
+    }
+
     private fun launchApp(app: LauncherApp) {
         try {
             startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -153,7 +256,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun HomeScreen(apps: List<LauncherApp>, onLaunch: (LauncherApp) -> Unit) {
+private fun HomeScreen(\n    apps: List<LauncherApp>,\n    onLaunch: (LauncherApp) -> Unit,\n    widgetHost: android.appwidget.AppWidgetHost,\n    widgetIds: List<Int>,\n    onAddWidget: () -> Unit,\n    onRemoveWidget: (Int) -> Unit\n) {
     val context = LocalContext.current
     val preferences = remember { context.getSharedPreferences("homeview", android.content.Context.MODE_PRIVATE) }
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -282,13 +385,32 @@ private fun HomeScreen(apps: List<LauncherApp>, onLaunch: (LauncherApp) -> Unit)
                     }
                 }
             } else {
-                Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 28.dp), verticalArrangement = Arrangement.Center) {
-                    Text("A place for your day", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Medium)
-                    Text("Your favorite apps are one tap away.", color = Color.White.copy(.82f), fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 24.dp)) {
-                        apps.filter { it.packageName in pinnedPackages }.take(4).forEach {
-                            AppIcon(it, onClick = { onLaunch(it) }, compact = true)
+                LazyColumn(
+                    Modifier.weight(1f).fillMaxWidth().padding(horizontal = 28.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    item {
+                        Column {
+                            Text("A place for your day", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Medium)
+                            Text("Your favorite apps are one tap away.", color = Color.White.copy(.82f), fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 24.dp)) {
+                                apps.filter { it.packageName in pinnedPackages }.take(4).forEach {
+                                    AppIcon(it, onClick = { onLaunch(it) }, compact = true)
+                                }
+                            }
                         }
+                    }
+                    items(widgetIds, key = { "widget-$it" }) { widgetId ->
+                        HomeWidget(widgetHost, widgetId, onRemoveWidget)
+                    }
+                    item {
+                        Text(
+                            "＋ Add widget",
+                            color = Color.White,
+                            fontSize = 15.sp,
+                            modifier = Modifier.clickable(onClick = onAddWidget).padding(vertical = 8.dp)
+                        )
                     }
                 }
             }
@@ -373,6 +495,13 @@ private fun HomeScreen(apps: List<LauncherApp>, onLaunch: (LauncherApp) -> Unit)
                         Text(
                             "Choose apps for swipe shelf",
                             modifier = Modifier.clickable { manageAppsOpen = true }.padding(vertical = 6.dp)
+                        )
+                        Text(
+                            "Add Android widget",
+                            modifier = Modifier.clickable {
+                                settingsOpen = false
+                                onAddWidget()
+                            }.padding(vertical = 6.dp)
                         )
                     }
                 },
@@ -501,6 +630,34 @@ private fun loadPhotoBitmap(context: android.content.Context, uri: android.net.U
     }
 } catch (_: Exception) {
     null
+}
+
+@Composable
+private fun HomeWidget(
+    widgetHost: android.appwidget.AppWidgetHost,
+    widgetId: Int,
+    onRemove: (Int) -> Unit
+) {
+    val context = LocalContext.current
+    val info = remember(widgetId) { android.appwidget.AppWidgetManager.getInstance(context).getAppWidgetInfo(widgetId) }
+    if (info != null) {
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                .background(Color(0x33202A30)).padding(8.dp)
+        ) {
+            AndroidView(
+                factory = { widgetHost.createView(context, widgetId, info) },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 112.dp)
+            )
+            Text(
+                "Remove widget",
+                color = Color.White.copy(.76f),
+                fontSize = 12.sp,
+                modifier = Modifier.align(Alignment.End).clickable { onRemove(widgetId) }
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
+            )
+        }
+    }
 }
 
 @Composable
