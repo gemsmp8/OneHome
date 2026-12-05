@@ -12,9 +12,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -155,8 +154,8 @@ private fun HomeScreen(apps: List<LauncherApp>, onLaunch: (LauncherApp) -> Unit)
                 targetState = appPage,
                 label = "home-library-transition",
                 transitionSpec = {
-                    (slideInVertically(initialOffsetY = { it / 7 }, animationSpec = spring(stiffness = 420f)) + fadeIn(spring(stiffness = 420f))) togetherWith
-                        (slideOutVertically(targetOffsetY = { -it / 10 }, animationSpec = spring(stiffness = 420f)) + fadeOut(spring(stiffness = 420f)))
+                    fadeIn(animationSpec = tween(durationMillis = 150, delayMillis = 100)) togetherWith
+                        fadeOut(animationSpec = tween(durationMillis = 100))
                 },
                 modifier = Modifier.weight(1f).fillMaxWidth()
             ) { library ->
@@ -180,7 +179,7 @@ private fun HomeScreen(apps: List<LauncherApp>, onLaunch: (LauncherApp) -> Unit)
                     }
                 }
             }
-            Spacer(Modifier.height(82.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()))
+            Spacer(Modifier.height(108.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()))
         }
         LiquidDock(
             backdrop = backdrop,
