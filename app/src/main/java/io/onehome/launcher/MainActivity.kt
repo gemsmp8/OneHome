@@ -181,7 +181,7 @@ private fun HomeScreen(apps: List<LauncherApp>, onLaunch: (LauncherApp) -> Unit)
                         .then(
                             if (active) Modifier.drawBackdrop(
                                 backdrop = backdrop,
-                                shape = { Capsule() },
+                                shape = { RoundedCornerShape(29.dp) },
                                 effects = { lens(8.dp.toPx(), 12.dp.toPx(), chromaticAberration = true) },
                                 highlight = { Highlight.Default.copy(alpha = .8f) },
                                 shadow = { Shadow(alpha = .16f) },
