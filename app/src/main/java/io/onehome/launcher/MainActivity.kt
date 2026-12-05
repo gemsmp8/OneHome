@@ -127,8 +127,9 @@ class MainActivity : ComponentActivity() {
         widgetIds.addAll(widgetHost.appWidgetIds.toList())
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
-        hideSystemBars()
+        configureSystemBars()
         setContent { HomeScreen(apps, ::launchApp, widgetHost, widgetIds, ::addWidget, ::removeWidget, permissionRefreshVersion.intValue) }
+        window.decorView.post { hideSystemBars() }
     }
 
     override fun onResume() {
@@ -158,24 +159,35 @@ class MainActivity : ComponentActivity() {
     }
 
     @Suppress("DEPRECATION")
-    private fun hideSystemBars() {
+    private fun configureSystemBars() {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
             window.setDecorFitsSystemWindows(false)
-            window.insetsController?.let { controller ->
+        } else {
+            window.decorView.systemUiVisibility = immersiveSystemUiFlags()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun hideSystemBars() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            window.decorView.windowInsetsController?.let { controller ->
                 controller.systemBarsBehavior =
                     android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                 controller.hide(android.view.WindowInsets.Type.systemBars())
             }
         } else {
-            window.decorView.systemUiVisibility =
-                android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
-                    android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or
-                    android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-                    android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
-                    android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
-                    android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            window.decorView.systemUiVisibility = immersiveSystemUiFlags()
         }
     }
+
+    @Suppress("DEPRECATION")
+    private fun immersiveSystemUiFlags(): Int =
+        android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+            android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or
+            android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+            android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+            android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+            android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
 
     private fun addWidget() {
         val id = widgetHost.allocateAppWidgetId()
