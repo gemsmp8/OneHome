@@ -5,12 +5,23 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -31,9 +43,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,10 +58,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -60,6 +77,9 @@ import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 private data class LauncherApp(val title: String, val packageName: String, val className: String, val icon: android.graphics.drawable.Drawable)
 
@@ -101,14 +121,13 @@ private fun HomeScreen(apps: List<LauncherApp>, onLaunch: (LauncherApp) -> Unit)
     val columns = if (android.content.res.Configuration.ORIENTATION_LANDSCAPE == context.resources.configuration.orientation) 7 else 4
 
     Box(Modifier.fillMaxSize().background(Color(0xFF18252C))) {
-        // Detailed wallpaper gives the lens high frequency texture to refract.
         Image(
-            bitmap = remember { wallpaperBitmap(context) }.asImageBitmap(),
+            bitmap = remember { wallpaperBitmap() }.asImageBitmap(),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize().drawWithContent {
                 drawContent()
-                drawRect(Brush.verticalGradient(listOf(Color(0x330D1420), Color(0x100D1420), Color(0x990A1118))))
+                drawRect(Brush.verticalGradient(listOf(Color(0x220D1420), Color(0x080D1420), Color(0xA60A1118))))
             }
         )
         Column(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
@@ -128,66 +147,143 @@ private fun HomeScreen(apps: List<LauncherApp>, onLaunch: (LauncherApp) -> Unit)
                 )
             }
             Spacer(Modifier.height(24.dp))
-            if (appPage) {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(columns),
-                    modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(apps, key = { it.packageName + it.className }) { app -> AppIcon(app, onClick = { onLaunch(app) }) }
-                }
-            } else {
-                Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 28.dp), verticalArrangement = Arrangement.Center) {
-                    Text("A place for your day", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Medium)
-                    Text("Your favorite apps are one tap away.", color = Color.White.copy(.82f), fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 24.dp)) {
-                        apps.take(4).forEach { AppIcon(it, onClick = { onLaunch(it) }, compact = true) }
+            AnimatedContent(
+                targetState = appPage,
+                label = "home-library-transition",
+                transitionSpec = {
+                    (slideInVertically(initialOffsetY = { it / 7 }, animationSpec = spring(stiffness = 420f)) + fadeIn(spring(stiffness = 420f))) togetherWith
+                        (slideOutVertically(targetOffsetY = { -it / 10 }, animationSpec = spring(stiffness = 420f)) + fadeOut(spring(stiffness = 420f)))
+                },
+                modifier = Modifier.weight(1f).fillMaxWidth()
+            ) { library ->
+                if (library) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(columns),
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(apps, key = { it.packageName + it.className }) { app -> AppIcon(app, onClick = { onLaunch(app) }) }
+                    }
+                } else {
+                    Column(Modifier.fillMaxSize().padding(horizontal = 28.dp), verticalArrangement = Arrangement.Center) {
+                        Text("A place for your day", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Medium)
+                        Text("Your favorite apps are one tap away.", color = Color.White.copy(.82f), fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 24.dp)) {
+                            apps.take(4).forEach { AppIcon(it, onClick = { onLaunch(it) }, compact = true) }
+                        }
                     }
                 }
             }
             Spacer(Modifier.height(82.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()))
         }
-
-        val labels = listOf("Home", "Library")
-        val dockScale by animateFloatAsState(if (appPage) 1.015f else 1f, label = "dock-scale")
-        Row(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 24.dp)
+        LiquidDock(
+            backdrop = backdrop,
+            selectedTab = selectedTab,
+            onSelect = { selectedTab = it },
+            modifier = Modifier.align(Alignment.BottomCenter)
                 .padding(bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 12.dp)
-                .height(68.dp).graphicsLayer { scaleX = dockScale; scaleY = dockScale }
+        )
+    }
+}
+
+@Composable
+private fun LiquidDock(backdrop: com.kyant.backdrop.Backdrop, selectedTab: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val scope = rememberCoroutineScope()
+    val position = remember { Animatable(selectedTab.toFloat()) }
+    var pressed by remember { mutableStateOf(false) }
+    val pressScale by animateFloatAsState(if (pressed) 1.08f else 1f, animationSpec = spring(dampingRatio = .48f, stiffness = 520f), label = "glass-press")
+    LaunchedEffect(selectedTab) {
+        if (abs(position.value - selectedTab) > .001f) {
+            position.animateTo(selectedTab.toFloat(), spring(dampingRatio = .62f, stiffness = 390f))
+        }
+    }
+    BoxWithConstraints(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp).height(76.dp)
+            .drawBackdrop(
+                backdrop = backdrop,
+                shape = { RoundedCornerShape(38.dp) },
+                effects = {
+                    vibrancy()
+                    blur(7.dp.toPx())
+                    lens(24.dp.toPx(), 34.dp.toPx(), depthEffect = true, chromaticAberration = true)
+                },
+                highlight = { Highlight.Default.copy(alpha = .8f) },
+                shadow = { Shadow(alpha = .3f) },
+                innerShadow = { InnerShadow(radius = 7.dp, alpha = .3f) },
+                onDrawSurface = { drawRect(Color(0x24FFFFFF)) }
+            )
+            .pointerInput(maxWidth) {
+                val tabWidthPx = size.width / 2f
+                detectDragGestures(
+                    onDragStart = { pressed = true },
+                    onDragEnd = {
+                        pressed = false
+                        val target = position.value.roundToInt().coerceIn(0, 1)
+                        scope.launch {
+                            position.animateTo(target.toFloat(), spring(dampingRatio = .46f, stiffness = 360f))
+                            onSelect(target)
+                        }
+                    },
+                    onDragCancel = {
+                        pressed = false
+                        scope.launch { position.animateTo(selectedTab.toFloat(), spring(dampingRatio = .55f, stiffness = 380f)) }
+                    },
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        scope.launch {
+                            position.snapTo((position.value + dragAmount.x / tabWidthPx).coerceIn(0f, 1f))
+                        }
+                    }
+                )
+            },
+        contentAlignment = Alignment.CenterStart
+    ) {
+        val tabWidth = maxWidth / 2
+        Box(
+            Modifier.offset { IntOffset((tabWidth.toPx() * position.value).roundToInt(), 0) }
+                .width(tabWidth).height(68.dp).padding(horizontal = 4.dp)
+                .graphicsLayer {
+                    val velocity = position.velocity.coerceIn(-1.5f, 1.5f)
+                    scaleX = pressScale * (1f + abs(velocity) * .035f)
+                    scaleY = pressScale * (1f - abs(velocity) * .018f)
+                }
                 .drawBackdrop(
                     backdrop = backdrop,
                     shape = { RoundedCornerShape(34.dp) },
-                    effects = { vibrancy(); blur(10.dp.toPx()); lens(18.dp.toPx(), 22.dp.toPx(), chromaticAberration = true) },
-                    highlight = { Highlight.Default.copy(alpha = .7f) },
-                    shadow = { Shadow(alpha = .22f) },
-                    innerShadow = { InnerShadow(radius = 5.dp, alpha = .2f) },
-                    onDrawSurface = { drawRect(Color.White.copy(alpha = .12f)) }
-                ).padding(horizontal = 8.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            labels.forEachIndexed { index, _ ->
-                val active = selectedTab == index
+                    effects = { lens(16.dp.toPx(), 27.dp.toPx(), depthEffect = true, chromaticAberration = true) },
+                    highlight = { Highlight.Default.copy(alpha = if (pressed) .98f else .78f) },
+                    shadow = { Shadow(alpha = .3f) },
+                    innerShadow = { InnerShadow(radius = 6.dp, alpha = .3f) },
+                    onDrawSurface = { drawRect(Color(0x34FFFFFF)) }
+                )
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        Brush.linearGradient(
+                            colors = listOf(Color.Transparent, Color.White.copy(alpha = if (pressed) .48f else .26f), Color.Transparent),
+                            start = androidx.compose.ui.geometry.Offset(size.width * .32f, 0f),
+                            end = androidx.compose.ui.geometry.Offset(size.width * .76f, size.height)
+                        ),
+                        alpha = if (pressed) 1f else .72f
+                    )
+                }
+        )
+        Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            listOf("⌂" to "Home", "▦" to "Library").forEachIndexed { index, (glyph, label) ->
                 Column(
-                    Modifier.weight(1f).height(58.dp).clip(CircleShape)
-                        .then(
-                            if (active) Modifier.drawBackdrop(
-                                backdrop = backdrop,
-                                shape = { RoundedCornerShape(29.dp) },
-                                effects = { lens(8.dp.toPx(), 12.dp.toPx(), chromaticAberration = true) },
-                                highlight = { Highlight.Default.copy(alpha = .8f) },
-                                shadow = { Shadow(alpha = .16f) },
-                                onDrawSurface = { drawRect(Color.White.copy(alpha = .14f)) }
-                            ) else Modifier
-                        )
-                        .clickable { selectedTab = index },
+                    Modifier.weight(1f).height(68.dp).clickable {
+                        scope.launch {
+                            position.animateTo(index.toFloat(), spring(dampingRatio = .5f, stiffness = 380f))
+                            onSelect(index)
+                        }
+                    },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    Text(if (index == 0) "⌂" else "▦", color = Color.White, fontSize = 23.sp, lineHeight = 23.sp)
-                    Text(labels[index], color = Color.White.copy(if (active) .95f else .68f), fontSize = 10.sp, maxLines = 1)
+                    Text(glyph, color = Color.White, fontSize = 24.sp, lineHeight = 24.sp)
+                    Text(label, color = Color.White.copy(if (selectedTab == index) .98f else .7f), fontSize = 10.sp, maxLines = 1)
                 }
             }
         }
@@ -215,20 +311,20 @@ private fun AppIcon(app: LauncherApp, onClick: () -> Unit, compact: Boolean = fa
     }
 }
 
-private fun wallpaperBitmap(context: android.content.Context): android.graphics.Bitmap {
+private fun wallpaperBitmap(): android.graphics.Bitmap {
     val width = 1280
     val height = 1600
     val bitmap = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
     val canvas = android.graphics.Canvas(bitmap)
     canvas.drawColor(android.graphics.Color.rgb(24, 37, 44))
     val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-    val colors = intArrayOf(android.graphics.Color.rgb(214, 126, 87), android.graphics.Color.rgb(84, 121, 112), android.graphics.Color.rgb(20, 33, 40))
+    val colors = intArrayOf(android.graphics.Color.rgb(235, 159, 111), android.graphics.Color.rgb(85, 142, 135), android.graphics.Color.rgb(26, 43, 53))
     paint.shader = android.graphics.LinearGradient(0f, 0f, width.toFloat(), height.toFloat(), colors, null, android.graphics.Shader.TileMode.CLAMP)
     canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
     paint.shader = null
-    paint.color = android.graphics.Color.argb(95, 231, 205, 159)
+    paint.color = android.graphics.Color.argb(115, 255, 227, 183)
     canvas.drawCircle(width * .78f, height * .25f, width * .19f, paint)
-    paint.color = android.graphics.Color.argb(120, 25, 39, 43)
+    paint.color = android.graphics.Color.argb(95, 220, 233, 217)
     val random = java.util.Random(19)
     repeat(2200) {
         val x = random.nextFloat() * width
@@ -236,7 +332,7 @@ private fun wallpaperBitmap(context: android.content.Context): android.graphics.
         val radius = random.nextFloat() * 2.4f + .3f
         canvas.drawCircle(x, y, radius, paint)
     }
-    paint.color = android.graphics.Color.argb(150, 25, 39, 43)
+    paint.color = android.graphics.Color.argb(155, 16, 38, 48)
     val ridge = android.graphics.Path().apply {
         moveTo(0f, height * .68f); lineTo(width * .22f, height * .45f); lineTo(width * .44f, height * .63f)
         lineTo(width * .68f, height * .39f); lineTo(width.toFloat(), height * .66f); lineTo(width.toFloat(), height.toFloat())
@@ -245,4 +341,3 @@ private fun wallpaperBitmap(context: android.content.Context): android.graphics.
     canvas.drawPath(ridge, paint)
     return bitmap
 }
-
