@@ -130,16 +130,10 @@ class MainActivity : ComponentActivity() {
                     cancelPendingWidget()
                     return
                 }
-                if (widgetRepository.bindIfAllowed(returnedId, info.provider)) {
-                    configureOrFinishWidget(returnedId, info)
-                } else {
-                    widgetFlowStage = 1
-                    widgetFlowLauncher.launch(
-                        Intent(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_BIND)
-                            .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, returnedId)
-                            .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, info.provider)
-                    )
-                }
+                // ACTION_APPWIDGET_PICK binds the selected provider to this allocated ID.
+                // Binding it again returns false on Samsung/Android 16, which was mistaken
+                // for missing permission and opened a second consent flow that cancels add.
+                configureOrFinishWidget(returnedId, info)
             }
             1 -> {
                 val info = widgetRepository.info(returnedId)
