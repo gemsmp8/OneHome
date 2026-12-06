@@ -51,12 +51,24 @@ internal class GalleryRepository(private val context: Context) {
         return result
     }
 
-    fun loadPhoto(uri: Uri): Bitmap? = try {
-        context.contentResolver.openInputStream(uri)?.use { stream ->
-            BitmapFactory.decodeStream(stream, null, BitmapFactory.Options().apply { inSampleSize = 4 })
+    fun loadPhoto(uri: Uri, targetWidth: Int, targetHeight: Int): Bitmap? = try {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight, targetWidth, targetHeight)
         }
+        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
     } catch (_: Exception) {
         null
+    }
+
+    private fun sampleSize(width: Int, height: Int, targetWidth: Int, targetHeight: Int): Int {
+        if (width <= 0 || height <= 0) return 1
+        var sample = 1
+        while (width / (sample * 2) >= targetWidth && height / (sample * 2) >= targetHeight) {
+            sample *= 2
+        }
+        return sample
     }
 
     private companion object {

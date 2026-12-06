@@ -54,7 +54,7 @@ internal fun HomeWidget(
 @Composable
 internal fun AppIcon(app: LauncherApp, onClick: () -> Unit, compact: Boolean = false) {
     Column(
-        Modifier.width(if (compact) 62.dp else 82.dp).clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick)
+        Modifier.width(if (compact) 76.dp else 82.dp).clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick)
             .padding(vertical = 7.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -68,7 +68,7 @@ internal fun AppIcon(app: LauncherApp, onClick: () -> Unit, compact: Boolean = f
             bmp
         }
         Image(bitmap.asImageBitmap(), app.title, Modifier.size(if (compact) 48.dp else 54.dp).clip(RoundedCornerShape(14.dp)))
-        if (!compact) Text(app.title, color = Color.White, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(app.title, color = Color.White, fontSize = if (compact) 10.sp else 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

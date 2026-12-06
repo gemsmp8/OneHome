@@ -8,14 +8,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 class MainActivity : ComponentActivity() {
     private val appRepository by lazy { AppRepository(this) }
-    private val apps by lazy { appRepository.loadApps() }
-    private val widgetHost by lazy { android.appwidget.AppWidgetHost(this, 0x4F4E45) }
-    private val widgetManager by lazy { android.appwidget.AppWidgetManager.getInstance(this) }
+    private val widgetRepository by lazy { WidgetHostRepository(this) }
     private val widgetIds = mutableStateListOf<Int>()
     private lateinit var widgetFlowLauncher: androidx.activity.result.ActivityResultLauncher<Intent>
     private var pendingWidgetId: Int? = null
     private var widgetFlowStage = 0
-    private val permissionRefreshVersion = mutableIntStateOf(0)
+    private val refreshVersion = mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -24,17 +22,27 @@ class MainActivity : ComponentActivity() {
         widgetFlowLauncher = registerForActivityResult(
             androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
         ) { result -> handleWidgetFlowResult(result.resultCode, result.data) }
-        widgetIds.addAll(widgetHost.appWidgetIds.toList())
+        widgetIds.addAll(widgetRepository.ids())
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
         configureSystemBars()
-        setContent { HomeScreen(apps, ::launchApp, widgetHost, widgetIds, ::addWidget, ::removeWidget, permissionRefreshVersion.intValue) }
+        setContent {
+            HomeScreen(
+                appRepository,
+                ::launchApp,
+                widgetRepository.host,
+                widgetIds,
+                ::addWidget,
+                ::removeWidget,
+                refreshVersion.intValue
+            )
+        }
         window.decorView.post { hideSystemBars() }
     }
 
     override fun onResume() {
         super.onResume()
-        permissionRefreshVersion.intValue += 1
+        refreshVersion.intValue += 1
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -45,11 +53,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        widgetHost.startListening()
+        widgetRepository.startListening()
     }
 
     override fun onStop() {
-        widgetHost.stopListening()
+        widgetRepository.stopListening()
         super.onStop()
     }
 
@@ -90,7 +98,7 @@ class MainActivity : ComponentActivity() {
             android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
 
     private fun addWidget() {
-        val id = widgetHost.allocateAppWidgetId()
+        val id = widgetRepository.allocateId()
         pendingWidgetId = id
         widgetFlowStage = 0
         try {
@@ -99,7 +107,7 @@ class MainActivity : ComponentActivity() {
                     .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, id)
             )
         } catch (_: android.content.ActivityNotFoundException) {
-            widgetHost.deleteAppWidgetId(id)
+            widgetRepository.deleteId(id)
             pendingWidgetId = null
             Toast.makeText(this, "No widget picker is available on this device", Toast.LENGTH_SHORT).show()
         }
@@ -109,7 +117,7 @@ class MainActivity : ComponentActivity() {
         val id = pendingWidgetId ?: return
         val returnedId = data?.getIntExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, id) ?: id
         if (resultCode != RESULT_OK) {
-            widgetHost.deleteAppWidgetId(id)
+            widgetRepository.deleteId(id)
             pendingWidgetId = null
             return
         }
@@ -117,12 +125,12 @@ class MainActivity : ComponentActivity() {
         when (widgetFlowStage) {
             0 -> {
                 pendingWidgetId = returnedId
-                val info = widgetManager.getAppWidgetInfo(returnedId)
+                val info = widgetRepository.info(returnedId)
                 if (info == null) {
                     cancelPendingWidget()
                     return
                 }
-                if (widgetManager.bindAppWidgetIdIfAllowed(returnedId, info.provider)) {
+                if (widgetRepository.bindIfAllowed(returnedId, info.provider)) {
                     configureOrFinishWidget(returnedId, info)
                 } else {
                     widgetFlowStage = 1
@@ -134,7 +142,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             1 -> {
-                val info = widgetManager.getAppWidgetInfo(returnedId)
+                val info = widgetRepository.info(returnedId)
                 if (info == null) cancelPendingWidget() else configureOrFinishWidget(returnedId, info)
             }
             else -> finishPendingWidget(returnedId)
@@ -158,16 +166,16 @@ class MainActivity : ComponentActivity() {
     private fun finishPendingWidget(id: Int) {
         pendingWidgetId = null
         widgetIds.clear()
-        widgetIds.addAll(widgetHost.appWidgetIds.toList())
+        widgetIds.addAll(widgetRepository.ids())
     }
 
     private fun cancelPendingWidget() {
-        pendingWidgetId?.let(widgetHost::deleteAppWidgetId)
+        pendingWidgetId?.let(widgetRepository::deleteId)
         pendingWidgetId = null
     }
 
     private fun removeWidget(id: Int) {
-        widgetHost.deleteAppWidgetId(id)
+        widgetRepository.deleteId(id)
         widgetIds.remove(id)
     }
 
