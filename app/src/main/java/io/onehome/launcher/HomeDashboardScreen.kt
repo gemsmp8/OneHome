@@ -67,12 +67,6 @@ internal fun HomeDashboardScreen(
                         Text("At home", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                         Text("${java.text.SimpleDateFormat("EEE, MMM d", java.util.Locale.getDefault()).format(java.util.Date())}", color = Color.White.copy(.8f), fontSize = 13.sp)
                     }
-                    if (clockFace == 8 || clockFace == 10) {
-                        Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            InfoTile("68°", "Living room", Modifier.weight(1f))
-                            InfoTile("Clear", "Outside", Modifier.weight(1f))
-                        }
-                    }
                     if (widgetIds.isNotEmpty()) {
                         LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 8.dp)) {
                             items(widgetIds, key = { "widget-$it" }) { HomeWidget(widgetHost, it, onRemoveWidget) }
@@ -126,11 +120,4 @@ private fun ProfileRail(name: String, selected: Int, names: List<String>, guest:
     }
 }
 
-@Composable
-private fun InfoTile(value: String, label: String, modifier: Modifier = Modifier) {
-    Column(modifier.heightIn(min = 70.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).background(Color.Black.copy(.20f)).padding(horizontal = 16.dp, vertical = 11.dp)) {
-        Text(value, color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Light)
-        Text(label, color = Color.White.copy(.76f), fontSize = 11.sp)
-    }
-}
 
