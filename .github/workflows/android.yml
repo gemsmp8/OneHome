@@ -20,14 +20,32 @@ jobs:
         with:
           gradle-version: '9.9.3'
       - run: gradle :app:assembleDebug :app:assembleDeviceTestDebug --stacktrace
+      - name: Stage production and device-test APKs
+        shell: bash
+        run: |
+          mkdir -p artifacts
+          mapfile -t apks < <(find app/build/outputs/apk -type f -name "*.apk")
+          production_count=0
+          device_test_count=0
+          for apk in "${apks[@]}"; do
+            if [[ "$apk" == *deviceTest* ]]; then
+              cp "$apk" artifacts/OneHome-device-test.apk
+              ((device_test_count += 1))
+            else
+              cp "$apk" artifacts/OneHome-debug.apk
+              ((production_count += 1))
+            fi
+          done
+          test "$production_count" -eq 1
+          test "$device_test_count" -eq 1
       - uses: actions/upload-artifact@v4
         with:
           name: OneHome-debug
-          path: app/build/outputs/apk/**/debug/app-main-debug.apk
+          path: artifacts/OneHome-debug.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: OneHome-device-test
-          path: app/build/outputs/apk/**/debug/app-deviceTest-debug.apk
+          path: artifacts/OneHome-device-test.apk
           if-no-files-found: error
 
