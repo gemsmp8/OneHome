@@ -15,6 +15,9 @@ android {
  }
  flavorDimensions += "distribution"
  productFlavors {
+  create("production") {
+   dimension = "distribution"
+  }
   create("deviceTest") {
    dimension = "distribution"
    applicationIdSuffix = ".devicetest"
