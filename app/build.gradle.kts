@@ -6,7 +6,23 @@ android {
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
  namespace = "io.onehome.launcher"
  compileSdk { version = release(37) { minorApiLevel = 2 } }
- defaultConfig { applicationId = "io.onehome.launcher"; minSdk = 26; targetSdk = 35; versionCode = 1; versionName = "0.1-alpha" }
+ defaultConfig {
+  applicationId = "io.onehome.launcher"
+  minSdk = 26
+  targetSdk = 35
+  versionCode = 1
+  versionName = "0.1-alpha"
+  resValue("string", "app_name", "OneHome")
+ }
+ flavorDimensions += "distribution"
+ productFlavors {
+  create("deviceTest") {
+   dimension = "distribution"
+   applicationIdSuffix = ".devicetest"
+   versionNameSuffix = "-device-test"
+   resValue("string", "app_name", "OneHome Device Test")
+  }
+ }
  buildFeatures { compose = true }
 }
 
