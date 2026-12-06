@@ -92,12 +92,13 @@ internal fun ClockFace(face: Int, modifier: Modifier = Modifier, large: Boolean 
 
 @Composable
 private fun AnalogFace(calendar: Calendar, accent: Color, large: Boolean) {
-    val size = if (large) 250.dp else 96.dp
+    val faceSize = if (large) 250.dp else 96.dp
     val hours = calendar.get(Calendar.HOUR) + calendar.get(Calendar.MINUTE) / 60f
     val minutes = calendar.get(Calendar.MINUTE) + calendar.get(Calendar.SECOND) / 60f
-    Canvas(Modifier.size(size)) {
-        val c = Offset(size.width / 2f, size.height / 2f)
-        val r = size.minDimension * .43f
+    Canvas(Modifier.size(faceSize)) {
+        val canvasSize = this.size
+        val c = Offset(canvasSize.width / 2f, canvasSize.height / 2f)
+        val r = canvasSize.minDimension * .43f
         repeat(60) { i ->
             val a = Math.toRadians(i * 6.0 - 90.0)
             val major = i % 5 == 0
