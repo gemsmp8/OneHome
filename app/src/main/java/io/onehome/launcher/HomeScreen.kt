@@ -62,7 +62,10 @@ internal fun HomeScreen(
     var photoIndex by remember { mutableIntStateOf(0) }
     var photoBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var clockFace by remember { mutableIntStateOf(preferences.clockFace) }
+    var activeProfile by remember { mutableIntStateOf(preferences.activeProfile) }
+    var activeProfileName by remember(activeProfile) { mutableStateOf(preferences.profileName(activeProfile)) }
     var pinnedPackages by remember { mutableStateOf<Set<String>?>(null) }
+    var profileWallpaper by remember { mutableStateOf<Uri?>(null) }
     var destination by rememberSaveable { mutableStateOf(HomeDestination.HOME) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
 
@@ -76,13 +79,25 @@ internal fun HomeScreen(
         }
     }
 
+    val profilePhotoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && activeProfile != 2) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            profileWallpaper = uri
+            preferences.setProfileWallpaper(activeProfile, uri.toString())
+        }
+    }
+
     fun requestPhotoAccess() = photoPermissionLauncher.launch(gallery.permissionNames())
 
     LaunchedEffect(refreshVersion) {
         galleryAccess = gallery.hasAccess()
         apps = withContext(Dispatchers.IO) { appRepository.loadApps() }
         appsLoaded = true
-        if (pinnedPackages == null && apps.isNotEmpty()) pinnedPackages = preferences.pinnedPackages(apps)
+        if (pinnedPackages == null && apps.isNotEmpty()) {
+            pinnedPackages = if (activeProfile == 2) emptySet() else preferences.profileFavorites(activeProfile, apps)
+            clockFace = preferences.profileFace(activeProfile)
+            profileWallpaper = preferences.profileWallpaper(activeProfile)?.let(Uri::parse)
+        }
         if (!preferences.galleryPermissionPrompted) {
             preferences.galleryPermissionPrompted = true
             if (!galleryAccess) requestPhotoAccess()
@@ -120,8 +135,25 @@ internal fun HomeScreen(
     }
 
     val fallbackBackground = remember { wallpaperBitmap().asImageBitmap() }
-    val background = photoBitmap?.asImageBitmap() ?: fallbackBackground
+    val profileBitmap = remember(profileWallpaper) { profileWallpaper?.let { uri ->
+        gallery.loadPhoto(uri, context.resources.displayMetrics.widthPixels, context.resources.displayMetrics.heightPixels)
+    } }
+    val background = (profileBitmap ?: if (activeProfile == 2) null else photoBitmap)?.asImageBitmap() ?: fallbackBackground
     val selectedPackages = pinnedPackages ?: emptySet()
+
+    fun switchProfile(index: Int) {
+        if (index == activeProfile) return
+        if (activeProfile != 2) {
+            preferences.setProfileFace(activeProfile, clockFace)
+            preferences.setProfileFavorites(activeProfile, selectedPackages)
+        }
+        activeProfile = index
+        preferences.activeProfile = index
+        activeProfileName = preferences.profileName(index)
+        clockFace = preferences.profileFace(index)
+        pinnedPackages = if (index == 2) emptySet() else preferences.profileFavorites(index, apps)
+        profileWallpaper = preferences.profileWallpaper(index)?.let(Uri::parse)
+    }
 
     Box(Modifier.fillMaxSize().background(Color(0xFF18252C))) {
         Image(background, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -134,6 +166,9 @@ internal fun HomeScreen(
                 galleryEnabled = galleryEnabled,
                 availablePhotoCount = recentPhotos.size,
                 clockFace = clockFace,
+                profileName = activeProfileName,
+                isGuest = activeProfile == 2,
+                onProfileNameChange = { activeProfileName = it; preferences.setProfileName(activeProfile, it) },
                 pinnedPackages = selectedPackages,
                 onBack = { settingsOpen = false },
                 onRequestGalleryAccess = ::requestPhotoAccess,
@@ -147,13 +182,16 @@ internal fun HomeScreen(
                 onCyclePhoto = {
                     if (recentPhotos.isNotEmpty()) photoIndex = (photoIndex + 1) % recentPhotos.size
                 },
+                onChooseWallpaper = { profilePhotoLauncher.launch(arrayOf("image/*")) },
                 onClockFaceChange = {
                     clockFace = it
-                    preferences.clockFace = it
+                    preferences.setProfileFace(activeProfile, it)
+                    if (activeProfile == 0) preferences.clockFace = it
                 },
                 onPinnedPackagesChange = { next ->
                     pinnedPackages = next
-                    preferences.setPinnedPackages(next)
+                    preferences.setProfileFavorites(activeProfile, next)
+                    if (activeProfile == 0) preferences.setPinnedPackages(next)
                 },
                 onAddWidget = onAddWidget,
                 modifier = Modifier.fillMaxSize()
@@ -164,10 +202,16 @@ internal fun HomeScreen(
                     when (destination) {
                         HomeDestination.HOME -> HomeDashboardScreen(
                             clockFace = clockFace,
+                            profileName = activeProfileName,
+                            profileIndex = activeProfile,
+                            profileNames = HomePreferences.profileNames.mapIndexed { index, name -> preferences.profileName(index) },
+                            isGuest = activeProfile == 2,
                             favorites = apps.filter { it.packageName in selectedPackages }.take(HomePreferences.DEFAULT_FAVORITE_COUNT),
                             widgetHost = widgetHost,
-                            widgetIds = widgetIds,
+                            widgetIds = if (activeProfile == 2) emptyList() else preferences.profileWidgetIds(widgetIds, activeProfile),
                             onLaunch = onLaunch,
+                            onSwitchProfile = ::switchProfile,
+                            onChooseWallpaper = { profilePhotoLauncher.launch(arrayOf("image/*")) },
                             onSettings = {
                                 focusManager.clearFocus()
                                 settingsOpen = true
@@ -229,3 +273,4 @@ private fun PrimaryNavigation(
         }
     }
 }
+

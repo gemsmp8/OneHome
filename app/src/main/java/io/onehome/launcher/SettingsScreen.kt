@@ -14,6 +14,7 @@ import androidx.compose.material.Checkbox
 import androidx.compose.material.Switch
 import androidx.compose.material.Text
 import androidx.compose.material.TextButton
+import androidx.compose.material.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,11 +31,15 @@ internal fun SettingsScreen(
     galleryEnabled: Boolean,
     availablePhotoCount: Int,
     clockFace: Int,
+    profileName: String,
+    isGuest: Boolean,
     pinnedPackages: Set<String>,
     onBack: () -> Unit,
     onRequestGalleryAccess: () -> Unit,
     onGalleryEnabledChange: (Boolean) -> Unit,
     onCyclePhoto: () -> Unit,
+    onChooseWallpaper: () -> Unit,
+    onProfileNameChange: (String) -> Unit,
     onClockFaceChange: (Int) -> Unit,
     onPinnedPackagesChange: (Set<String>) -> Unit,
     onAddWidget: () -> Unit,
@@ -52,6 +57,10 @@ internal fun SettingsScreen(
             }
         }
         item { SettingsSectionTitle("Background") }
+        item {
+            Text("Profile wallpaper", color = Color.White.copy(.78f), fontSize = 14.sp)
+            TextButton(onClick = onChooseWallpaper, enabled = !isGuest) { Text("Choose a photo…", color = Color.White) }
+        }
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
@@ -84,14 +93,21 @@ internal fun SettingsScreen(
         }
         item { SettingsSectionTitle("Clock") }
         item {
+            Text(if (isGuest) "Guest display" else "Profile name", color = Color.White.copy(.78f), fontSize = 14.sp)
+            if (!isGuest) TextField(value = profileName, onValueChange = onProfileNameChange, singleLine = true, label = { Text("Name") })
+            else Text("Shared view hides personal favorites and widgets.", color = Color.White, fontSize = 14.sp)
+        }
+        item {
             Text("Choose a clock face", color = Color.White.copy(.78f), fontSize = 14.sp)
         }
         items(clockFaceNames.indices.toList(), key = { "clock-face-$it" }) { index ->
             Row(
                 Modifier.fillMaxWidth().clickable { onClockFaceChange(index) }.padding(vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Checkbox(checked = clockFace == index, onCheckedChange = { onClockFaceChange(index) })
+                Box(Modifier.width(106.dp).height(62.dp), contentAlignment = Alignment.CenterStart) { ClockFace(index) }
                 Text(clockFaceNames[index], color = Color.White, fontSize = 15.sp)
             }
         }
@@ -102,7 +118,7 @@ internal fun SettingsScreen(
             }
             Text("Shown on Home. Select up to 8.", color = Color.White.copy(.72f), fontSize = 13.sp)
         }
-        items(apps, key = { "favorite-${it.packageName}-${it.className}" }) { app ->
+        items(if (isGuest) emptyList() else apps, key = { "favorite-${it.packageName}-${it.className}" }) { app ->
             val selected = app.packageName in pinnedPackages
             val canAdd = pinnedPackages.size < HomePreferences.DEFAULT_FAVORITE_COUNT
             Row(
@@ -127,10 +143,12 @@ internal fun SettingsScreen(
                 Text(app.title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        item { SettingsSectionTitle("Widgets") }
-        item {
-            Text("Android widgets keep their provider's own update and configuration behavior.", color = Color.White.copy(.76f), fontSize = 14.sp)
-            TextButton(onClick = onAddWidget) { Text("Add Android widget", color = Color.White) }
+        if (!isGuest) {
+            item { SettingsSectionTitle("Widgets") }
+            item {
+                Text("Android widgets keep their provider's own update and configuration behavior.", color = Color.White.copy(.76f), fontSize = 14.sp)
+                TextButton(onClick = onAddWidget) { Text("Add Android widget", color = Color.White) }
+            }
         }
     }
 }
@@ -145,3 +163,4 @@ private fun SettingsSectionTitle(title: String) {
         modifier = Modifier.padding(top = 14.dp, bottom = 2.dp)
     )
 }
+

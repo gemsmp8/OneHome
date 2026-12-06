@@ -33,11 +33,14 @@ internal fun HomeWidget(
     val info = remember(widgetId) { android.appwidget.AppWidgetManager.getInstance(context).getAppWidgetInfo(widgetId) }
     if (info != null) {
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
-                .background(Color(0x33202A30)).padding(8.dp)
+            Modifier.fillMaxWidth()
         ) {
             AndroidView(
-                factory = { widgetHost.createView(context, widgetId, info) },
+                factory = {
+                    widgetHost.createView(context, widgetId, info).apply {
+                        setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                    }
+                },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 112.dp)
             )
             Text(
@@ -102,3 +105,4 @@ internal fun wallpaperBitmap(): android.graphics.Bitmap {
     canvas.drawPath(ridge, paint)
     return bitmap
 }
+

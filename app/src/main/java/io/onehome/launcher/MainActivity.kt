@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateListOf
 class MainActivity : ComponentActivity() {
     private val appRepository by lazy { AppRepository(this) }
     private val widgetRepository by lazy { WidgetHostRepository(this) }
+    private val homePreferences by lazy { HomePreferences(this) }
     private val widgetIds = mutableStateListOf<Int>()
     private lateinit var widgetFlowLauncher: androidx.activity.result.ActivityResultLauncher<Intent>
     private var pendingWidgetId: Int? = null
@@ -158,6 +159,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun finishPendingWidget(id: Int) {
+        homePreferences.assignWidget(id, homePreferences.activeProfile)
         pendingWidgetId = null
         widgetIds.clear()
         widgetIds.addAll(widgetRepository.ids())
@@ -170,9 +172,11 @@ class MainActivity : ComponentActivity() {
 
     private fun removeWidget(id: Int) {
         widgetRepository.deleteId(id)
+        homePreferences.assignWidget(id, null)
         widgetIds.remove(id)
     }
 
     private fun launchApp(app: LauncherApp) = appRepository.launch(app)
 
 }
+

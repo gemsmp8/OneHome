@@ -22,3 +22,4 @@ internal class WidgetHostRepository(context: Context) {
         private const val HOST_ID = 0x4F4E45
     }
 }
+
