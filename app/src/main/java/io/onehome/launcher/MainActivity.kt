@@ -116,6 +116,7 @@ class MainActivity : ComponentActivity() {
     private fun handleWidgetFlowResult(resultCode: Int, data: Intent?) {
         val id = pendingWidgetId ?: return
         val returnedId = data?.getIntExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, id) ?: id
+        android.util.Log.d("OneHomeWidgetFlow", "result=$resultCode stage=$widgetFlowStage pending=$id returned=$returnedId data=${data != null}")
         if (resultCode != RESULT_OK) {
             widgetRepository.deleteId(id)
             pendingWidgetId = null
@@ -126,6 +127,7 @@ class MainActivity : ComponentActivity() {
             0 -> {
                 pendingWidgetId = returnedId
                 val info = widgetRepository.info(returnedId)
+                android.util.Log.d("OneHomeWidgetFlow", "picker provider=${info?.provider} configure=${info?.configure}")
                 if (info == null) {
                     cancelPendingWidget()
                     return
@@ -143,6 +145,7 @@ class MainActivity : ComponentActivity() {
             }
             1 -> {
                 val info = widgetRepository.info(returnedId)
+                android.util.Log.d("OneHomeWidgetFlow", "bind result provider=${info?.provider} configure=${info?.configure}")
                 if (info == null) cancelPendingWidget() else configureOrFinishWidget(returnedId, info)
             }
             else -> finishPendingWidget(returnedId)
