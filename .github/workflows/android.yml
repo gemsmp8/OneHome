@@ -28,7 +28,7 @@ jobs:
           production_count=0
           device_test_count=0
           for apk in "${apks[@]}"; do
-            if [[ "$apk" == *deviceTest* ]]; then
+            if [[ "${apk,,}" == *devicetest* ]]; then
               cp "$apk" artifacts/OneHome-device-test.apk
               ((device_test_count += 1))
             else
