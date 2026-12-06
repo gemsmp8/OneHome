@@ -12,7 +12,6 @@ android {
   targetSdk = 35
   versionCode = 1
   versionName = "0.1-alpha"
-  resValue("string", "app_name", "OneHome")
  }
  flavorDimensions += "distribution"
  productFlavors {
@@ -20,7 +19,6 @@ android {
    dimension = "distribution"
    applicationIdSuffix = ".devicetest"
    versionNameSuffix = "-device-test"
-   resValue("string", "app_name", "OneHome Device Test")
   }
  }
  buildFeatures { compose = true }
