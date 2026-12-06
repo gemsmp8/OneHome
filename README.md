@@ -4,7 +4,7 @@ OneHome is a native, immersive Android home dashboard for tablets, developed for
 
 ## Build and install
 
-GitHub Actions builds two artifacts on pushes and manual runs. `OneHome-debug` retains the production package identity (`io.onehome.launcher`); `OneHome-device-test` uses the isolated package `io.onehome.launcher.devicetest` for device checks without replacing an existing signed installation. Download either from the [Actions page](https://github.com/gemsmp8/OneHome/actions), extract the APK, and install it. Select the production OneHome app as Android's default Home app when ready.
+GitHub Actions builds the production APK (`io.onehome.launcher`) and isolated device-test APK (`io.onehome.launcher.devicetest`) on pushes and manual runs, then publishes both in the `OneHome-apks` artifact. The test package supports device checks without replacing an existing signed installation. Download the artifact from the [Actions page](https://github.com/gemsmp8/OneHome/actions), extract it, and install the intended APK. Select the production OneHome app as Android's default Home app when ready.
 
 CI uses Java 17 and Gradle 9.9.3, compiling against API 37.2 and targeting API 35. The repository has no Gradle wrapper; CI provisions Gradle through `gradle/actions/setup-gradle`.
 
