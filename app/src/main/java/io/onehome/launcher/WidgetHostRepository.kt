@@ -1,7 +1,6 @@
 package io.onehome.launcher
 
 import android.content.Context
-import android.content.ComponentName
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
@@ -17,7 +16,6 @@ internal class WidgetHostRepository(context: Context) {
     fun allocateId(): Int = host.allocateAppWidgetId()
     fun deleteId(id: Int) = host.deleteAppWidgetId(id)
     fun info(id: Int): AppWidgetProviderInfo? = manager.getAppWidgetInfo(id)
-    fun bindIfAllowed(id: Int, provider: ComponentName): Boolean = manager.bindAppWidgetIdIfAllowed(id, provider)
 
     companion object {
         // Existing ID is deliberately retained; changing it would orphan widgets already placed by users.
