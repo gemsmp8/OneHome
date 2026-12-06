@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.Text
 import androidx.compose.material.TextField
+import androidx.compose.material.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,7 +44,16 @@ internal fun AppLibraryScreen(
             onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            label = { Text("Search apps") }
+            label = { Text("Search apps") },
+            colors = TextFieldDefaults.textFieldColors(
+                textColor = Color.White,
+                cursorColor = Color.White,
+                focusedLabelColor = Color.White.copy(.86f),
+                unfocusedLabelColor = Color.White.copy(.68f),
+                focusedIndicatorColor = Color.White.copy(.8f),
+                unfocusedIndicatorColor = Color.White.copy(.4f),
+                backgroundColor = Color(0x44343A40)
+            )
         )
         when {
             loading -> Text("Loading installed apps…", color = Color.White.copy(.8f), modifier = Modifier.padding(top = 20.dp))

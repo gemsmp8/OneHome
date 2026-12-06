@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +51,7 @@ internal fun HomeScreen(
     refreshVersion: Int
 ) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
     val preferences = remember { HomePreferences(context) }
     val gallery = remember { GalleryRepository(context) }
     var apps by remember { mutableStateOf<List<LauncherApp>>(emptyList()) }
@@ -166,8 +168,14 @@ internal fun HomeScreen(
                             widgetHost = widgetHost,
                             widgetIds = widgetIds,
                             onLaunch = onLaunch,
-                            onSettings = { settingsOpen = true },
-                            onManageFavorites = { settingsOpen = true },
+                            onSettings = {
+                                focusManager.clearFocus()
+                                settingsOpen = true
+                            },
+                            onManageFavorites = {
+                                focusManager.clearFocus()
+                                settingsOpen = true
+                            },
                             onAddWidget = onAddWidget,
                             onRemoveWidget = onRemoveWidget,
                             modifier = Modifier.fillMaxSize()
@@ -182,7 +190,10 @@ internal fun HomeScreen(
                 }
                 PrimaryNavigation(
                     destination = destination,
-                    onSelect = { destination = it },
+                    onSelect = {
+                        focusManager.clearFocus()
+                        destination = it
+                    },
                     modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 10.dp)
                 )
             }
